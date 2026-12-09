@@ -66,7 +66,7 @@ def ensure_bundle_id() -> dict:
         return match
     created = call("POST", "/bundleIds", json={"data": {
         "type": "bundleIds",
-        "attributes": {"identifier": BUNDLE_ID, "name": os.environ.get("APP_NAME", "App") + " (CI)", "platform": "IOS"}}})
+        "attributes": {"identifier": BUNDLE_ID, "name": os.environ.get("APP_NAME", "App") + " CI", "platform": "IOS"}}})
     print(f"Registered bundle ID {BUNDLE_ID}")
     return created["data"]
 
