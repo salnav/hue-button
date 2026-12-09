@@ -19,6 +19,7 @@ enum LightError: LocalizedError {
     case lightNotFound
     case notAHueLight
     case timedOut
+    case notPaired
     case bluetooth(String)
 
     var errorDescription: String? {
@@ -29,6 +30,7 @@ enum LightError: LocalizedError {
         case .lightNotFound: "Couldn't find your light. Open Hue Button and choose it again."
         case .notAHueLight: "That device doesn't look like a Hue light."
         case .timedOut: "The light didn't answer. Is it powered and within Bluetooth range?"
+        case .notPaired: "This iPhone isn't paired with the bulb yet. In the Hue app, go to Settings → Voice assistants → Alexa or Google → Make visible, close the Hue app, then tap Toggle here and choose Pair."
         case .bluetooth(let message): message
         }
     }
@@ -50,9 +52,9 @@ enum SavedLight {
     }
 
     /// Runs a command on the saved light. Returns whether the light is now on.
-    static func run(_ action: LightCommand.Action) async throws -> Bool {
+    static func run(_ action: LightCommand.Action, timeout: TimeInterval = 12) async throws -> Bool {
         guard let id else { throw LightError.noLightChosen }
-        return try await LightCommand.run(action, on: id)
+        return try await LightCommand.run(action, on: id, timeout: timeout)
     }
 }
 
@@ -66,6 +68,8 @@ final class LightCommand: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var pendingState: Bool?
+    private var power: CBCharacteristic?
+    private var retriedAfterPairing = false
     private var continuation: CheckedContinuation<Bool, Error>?
     private var finished = false
 
@@ -152,6 +156,12 @@ final class LightCommand: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         guard let power = service.characteristics?.first(where: { $0.uuid == HueGATT.power }) else {
             return finish(.failure(LightError.notAHueLight))
         }
+        self.power = power
+        sendPowerCommand(on: peripheral)
+    }
+
+    private func sendPowerCommand(on peripheral: CBPeripheral) {
+        guard let power else { return }
         switch action {
         case .on: write(true, to: power, on: peripheral)
         case .off: write(false, to: power, on: peripheral)
@@ -159,8 +169,27 @@ final class LightCommand: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         }
     }
 
+    /// A read/write the bulb refused for lack of pairing. iOS shows its
+    /// "Pair" prompt at this point; try once more after it, then explain.
+    private func handleAccessError(_ error: Error, on peripheral: CBPeripheral) {
+        let needsPairing: Bool
+        if let attError = error as? CBATTError {
+            needsPairing = attError.code == .insufficientEncryption
+                || attError.code == .insufficientAuthentication
+        } else {
+            needsPairing = false
+        }
+        guard needsPairing else { return finish(.failure(error)) }
+        guard !retriedAfterPairing else { return finish(.failure(LightError.notPaired)) }
+        retriedAfterPairing = true
+        queue.asyncAfter(deadline: .now() + 3) { [self] in
+            guard !finished else { return }
+            sendPowerCommand(on: peripheral)
+        }
+    }
+
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        if let error { return finish(.failure(error)) }
+        if let error { return handleAccessError(error, on: peripheral) }
         let isOn = (characteristic.value?.first ?? 0) != 0
         if action == .read {
             finish(.success(isOn))
@@ -175,7 +204,7 @@ final class LightCommand: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        if let error { return finish(.failure(error)) }
+        if let error { return handleAccessError(error, on: peripheral) }
         finish(.success(pendingState ?? false))
     }
 }

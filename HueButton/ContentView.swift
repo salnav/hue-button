@@ -119,7 +119,7 @@ struct ContentView: View {
         busy = true
         defer { busy = false }
         do {
-            let on = try await SavedLight.run(action)
+            let on = try await SavedLight.run(action, timeout: 40)
             isOn = on
             status = on ? "Light is on." : "Light is off."
         } catch {
