@@ -6,9 +6,10 @@ struct ToggleLightIntent: AppIntent {
     static var description = IntentDescription("Turns your Hue light on or off over Bluetooth.")
     static var openAppWhenRun: Bool = false
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let on = try await SavedLight.run(.toggle)
-        return .result(dialog: on ? "Light on" : "Light off")
+    // No dialog: the bulb itself is the feedback. Errors still show.
+    func perform() async throws -> some IntentResult {
+        _ = try await SavedLight.run(.toggle)
+        return .result()
     }
 }
 
@@ -16,9 +17,9 @@ struct TurnLightOnIntent: AppIntent {
     static var title: LocalizedStringResource = "Turn Light On"
     static var openAppWhenRun: Bool = false
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         _ = try await SavedLight.run(.on)
-        return .result(dialog: "Light on")
+        return .result()
     }
 }
 
@@ -26,9 +27,9 @@ struct TurnLightOffIntent: AppIntent {
     static var title: LocalizedStringResource = "Turn Light Off"
     static var openAppWhenRun: Bool = false
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         _ = try await SavedLight.run(.off)
-        return .result(dialog: "Light off")
+        return .result()
     }
 }
 
