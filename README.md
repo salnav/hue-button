@@ -34,6 +34,6 @@ labeled with the PR. This is the same setup as hello-testflight.
 
 One-time setup:
 - Repo secret `ASC_KEY_P8`: the App Store Connect API key file's text.
-- The key's Key ID, added in the workflow file or as an `ASC_KEY_ID` repo variable.
+- The key's Key ID, already in the workflow file. An `ASC_KEY_ID` repo variable overrides it.
 - The app record `com.salnav.huebutton` in App Store Connect. The first build registers
   the bundle ID and then tells you to create the app.
